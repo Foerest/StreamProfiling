@@ -4,22 +4,25 @@
 
 ## Repository Layout
 
-- `src/StreamProfiling.Core/` — Pure external merge-sort engine, generator, and 2022 historical baselines (`StreamProfiling.Core.Legacy`). Zero third-party NuGet dependencies.
+- `src/StreamProfiling.Core/` — Pure external merge-sort engines (`ExternalMergeSorter`, `Utf8ExternalSorter` + `Utf8/`), generator, and 2022 historical baselines (`StreamProfiling.Core.Legacy`). Zero third-party NuGet dependencies.
 - `src/StreamProfiling.Cli/` — `System.CommandLine` CLI (`generate`, `sort`) wrapping `StreamProfiling.Core`.
 - `tests/StreamProfiling.Tests/` — `xunit.v3` unit, byte-parity, cancellation, and architectural invariant tests.
 - `benchmarks/StreamProfiling.Benchmarks/` — `BenchmarkDotNet` (`[MemoryDiagnoser]`) suite comparing 2022 baselines against the modernized .NET 10 pipeline.
 - `docs/MODERNIZATION.md` — Legacy audit, AI-assisted engineering workflow, and measured performance deltas.
+- `docs/COMPARISON.md` — `ExternalMergeSorter` vs `Utf8ExternalSorter`: design, measurements, trade-offs.
 
 ## Performance & Architecture Invariants
 
 1. **`LineRecord` must remain a `readonly record struct`.**
    *Why:* Heap-allocating line wrappers (`record class`) caused the 2022 `AsyncSorter` GC regression. Enforced automatically by `PerformanceInvariantTests.LineRecord_is_a_readonly_value_type`.
-2. **K-way merge must use `PriorityQueue<StreamReader, LineRecord>` (`O(N log k)`).**
-   *Why:* Calling `OrderBy().First()` per output line degrades merging `k` chunks to `O(N · k log k)`. See `ExternalMergeSorter.MergeChunksAsync`.
+2. **K-way merges must be `O(N log k)` (a heap), never a re-sort of the chunk heads.**
+   *Why:* Calling `OrderBy().First()` per output line degrades merging `k` chunks to `O(N · k log k)`. `ExternalMergeSorter.MergeChunksAsync` uses `PriorityQueue<StreamReader, LineRecord>`; `Utf8ExternalSorter` uses `Utf8RunMerger.MergeHeap` over run indices.
+   **Two engines are kept on purpose** for comparison (`docs/COMPARISON.md`): `ExternalMergeSorter` (string-based) and `Utf8ExternalSorter` (byte-based). Any change to sorting or parsing must keep their output identical; `Utf8ExternalSorterTests` checks this.
 3. **Materialize `StreamReader` collections before entering `try/finally`.**
    *Why:* Iterating a deferred `IEnumerable<StreamReader>` inside `finally` opens brand-new handles instead of disposing the opened ones.
 4. **Bound memory and concurrency with `Channel<T>`, `ArrayPool<LineRecord>`, and `MaxDegreeOfParallelism`.**
    *Why:* Unbounded `AsParallel().Select(async ...)` over `File.ReadAllLines` exhausts RAM on multi-gigabyte files, unpooled chunk arrays trigger LOH/Gen2 GC churn, and per-line `StreamWriter.WriteLineAsync` allocates `Task` state machines per line. See `ExternalMergeSorter`.
+   **Bound the merge as well as the split.** A single-pass merge opens one file and its buffers per chunk; `ExternalMergeSorter` does this (known limitation, see `docs/COMPARISON.md`), so very large inputs can hit the OS open-file limit. `Utf8ExternalSorter` merges in passes of at most `Utf8SorterSettings.MergeFanIn` runs. New merge code must cap open files.
 5. **Use `long` for line counts and `CultureInfo.InvariantCulture` / `StringComparison.Ordinal`.**
    *Why:* Files up to 200 GB exceed `Int32.MaxValue` (~3.3B lines), and culture-sensitive parsing/sorting breaks determinism. See `GeneratorOptions.LineCount` and `LineRecord.CompareTo`.
 6. **Keep `StreamProfiling.Core` pure.**

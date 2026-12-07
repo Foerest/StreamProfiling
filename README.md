@@ -59,6 +59,22 @@ Highlights:
 - **2.2x faster** than `Legacy_2022_Naive` and **3.8x faster** than `Legacy_2022_Async` (which suffered from `record class` heap allocations, unbounded `AsParallel().Select(async ...)`, and per-line `WriteLineAsync` overhead).
 - **68% lower managed allocations** (`264.56 MB` → `83.49 MB`), **77% fewer Gen0 collections**, and **80% fewer Gen2 collections** (`5000` → `1000`).
 
+## Two Engines, Compared
+
+The repository keeps a second, independent implementation next to `ExternalMergeSorter`:
+**`Utf8ExternalSorter`** works on raw UTF-8 bytes (no string per line) and merges in bounded passes
+(at most 128 open runs). Both implement `IExternalSorter`, produce identical output, and can be picked
+with `sort --engine merge|utf8`.
+
+| 10M lines (637 MB), CLI defaults | `ExternalMergeSorter` | `Utf8ExternalSorter` |
+|---|---:|---:|
+| Time (3 runs) | 12.6 / 12.6 / 13.4 s | 7.0 / 8.7 / 6.7 s |
+| Peak memory | 371–408 MB | 120–121 MB |
+| 1,500 chunks under `ulimit -n 1024` | ❌ `Too many open files` | ✅ |
+
+Design, BenchmarkDotNet results, trade-offs (including when the string-based engine is the better
+choice) and known limitations: **[`docs/COMPARISON.md`](docs/COMPARISON.md)**.
+
 ## Quick Start
 
 ### Prerequisites
@@ -89,6 +105,10 @@ dotnet run -c Release --project src/StreamProfiling.Cli -- \
 # Sort with bounded chunks (100k lines/chunk) and 4 parallel workers
 dotnet run -c Release --project src/StreamProfiling.Cli -- \
   sort --input sample.generated.txt --output sample.sorted.txt --chunk-lines 100000 --parallelism 4
+
+# Same, with the byte-based engine (see docs/COMPARISON.md)
+dotnet run -c Release --project src/StreamProfiling.Cli -- \
+  sort --input sample.generated.txt --output sample.sorted.txt --engine utf8
 ```
 
 ### Run Benchmarks
@@ -96,6 +116,10 @@ dotnet run -c Release --project src/StreamProfiling.Cli -- \
 ```bash
 dotnet run -c Release --project benchmarks/StreamProfiling.Benchmarks -- \
   --filter *ExternalSortBenchmarks* --job short
+
+# The two 2026 engines head to head on 2M lines
+dotnet run -c Release --project benchmarks/StreamProfiling.Benchmarks -- \
+  --filter *EngineComparisonBenchmarks* --job short
 ```
 
 ## AI-Agentic Engineering & Guardrails

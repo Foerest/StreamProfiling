@@ -62,3 +62,13 @@ WarmupCount=3
 
 ### Why the Remaining ~83.5 MB Allocation Exists
 Every line must still materialize into a UTF-16 `string` once during input batching (~22 MB for 200k lines of 20–100 ASCII chars) and once during the k-way merge pass (~22 MB), plus buffered `StreamReader` / `StreamWriter` char/byte buffers across 20 chunk handles. Pushing allocations even further below 83 MB would require moving from `StreamReader`/`string` to raw UTF-8 `PipeReader` / `ReadOnlySequence<byte>` byte-slab arenas (`Span<byte>` comparisons without UTF-16 decoding) — a clean next milestone if targeting sustained multi-GB/s NVMe throughput.
+
+---
+
+## 4. Follow-up: the byte-based engine
+
+The milestone proposed above was implemented as a second engine, `Utf8ExternalSorter`, and kept next to
+`ExternalMergeSorter` instead of replacing it. Reviewing this modernization at a larger scale (10M lines
+and 1,500+ chunks) found two issues that the 200k-line benchmark could not show: the per-line strings make
+the single reader thread GC-bound, and the single-pass merge holds every chunk file open, which fails under
+a 1,024 open-file limit. Design, measurements and trade-offs: [`COMPARISON.md`](COMPARISON.md).
