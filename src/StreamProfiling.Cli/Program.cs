@@ -97,11 +97,19 @@ internal static class Program
             DefaultValueFactory = _ => Math.Max(1, Environment.ProcessorCount / 2),
         };
 
-        var command = new Command("sort", "Sort a dataset using bounded-memory parallel chunks and k-way PriorityQueue merge.");
+        var engineOption = new Option<string>("--engine")
+        {
+            Description = "Sort engine: 'merge' (ExternalMergeSorter, string-based) or 'utf8' (Utf8ExternalSorter, byte-based). See docs/COMPARISON.md.",
+            DefaultValueFactory = _ => "merge",
+        };
+        engineOption.AcceptOnlyFromAmong("merge", "utf8");
+
+        var command = new Command("sort", "Sort a dataset using bounded-memory parallel chunks and a k-way merge.");
         command.Options.Add(inputOption);
         command.Options.Add(outputOption);
         command.Options.Add(chunkLinesOption);
         command.Options.Add(parallelismOption);
+        command.Options.Add(engineOption);
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -109,6 +117,7 @@ internal static class Program
             string output = parseResult.GetValue(outputOption)!;
             int chunkLines = parseResult.GetValue(chunkLinesOption);
             int parallelism = parseResult.GetValue(parallelismOption);
+            string engine = parseResult.GetValue(engineOption)!;
 
             var options = new ExternalSortOptions
             {
@@ -116,7 +125,7 @@ internal static class Program
                 MaxDegreeOfParallelism = parallelism,
             };
 
-            var sorter = new ExternalMergeSorter();
+            IExternalSorter sorter = engine == "utf8" ? new Utf8ExternalSorter() : new ExternalMergeSorter();
 
             return await RunMeasuredAsync(
                 async ct =>
@@ -128,7 +137,7 @@ internal static class Program
                 {
                     Console.WriteLine(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Sorted '{input}' -> '{output}' in {elapsed.TotalSeconds:F2}s (chunkLines={chunkLines:N0}, parallelism={parallelism})."));
+                        $"Sorted '{input}' -> '{output}' in {elapsed.TotalSeconds:F2}s (engine={engine}, chunkLines={chunkLines:N0}, parallelism={parallelism})."));
                 },
                 cancellationToken).ConfigureAwait(false);
         });

@@ -56,6 +56,9 @@ public class ExternalSortBenchmarks
     [Benchmark]
     public Task Modern_2026_Parallel() => RunAsync(new ExternalMergeSorter(), parallelism: Environment.ProcessorCount);
 
+    [Benchmark]
+    public Task Modern_2026_Utf8_Parallel() => RunAsync(new Utf8ExternalSorter(), parallelism: Environment.ProcessorCount);
+
     private async Task RunAsync(IExternalSorter sorter, int parallelism)
     {
         string outputPath = Path.Combine(_workingDir, $"out-{Guid.NewGuid():N}.txt");
