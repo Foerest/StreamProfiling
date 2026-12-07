@@ -1,0 +1,52 @@
+name: .NET 10 CI
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-and-test:
+    name: Build, test & CVE audit (net10.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore StreamProfiling.slnx
+
+      - name: Build
+        run: dotnet build StreamProfiling.slnx --no-restore -c Release
+
+      - name: Test
+        run: dotnet test --solution StreamProfiling.slnx --no-build -c Release
+
+      - name: Vulnerable packages
+        run: |
+          dotnet list StreamProfiling.slnx package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q -i "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable NuGet packages found; see the log above."
+            exit 1
+          fi
