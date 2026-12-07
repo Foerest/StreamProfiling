@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StreamProfiling.Cli</AssemblyName>
+    <RootNamespace>StreamProfiling.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StreamProfiling.Core\StreamProfiling.Core.csproj" />
+  </ItemGroup>
+
+</Project>
