@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StreamProfiling.Core/StreamProfiling.Core.csproj" />
+    <Project Path="src/StreamProfiling.Cli/StreamProfiling.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StreamProfiling.Tests/StreamProfiling.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/StreamProfiling.Benchmarks/StreamProfiling.Benchmarks.csproj" />
+  </Folder>
+</Solution>
